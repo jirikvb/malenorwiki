@@ -1051,7 +1051,7 @@ function calendarView(v){
   S.editing = true; // nepřekreslovat, jinak by se kalendář načítal znovu
   v.innerHTML = `<div class="head"><span class="eyebrow"><a href="#/">MalenorWiki</a></span><h1>Kalendář a Časinka</h1>
     <p class="lede">Převod data, tváře, svátky, fáze dvojčat a malenorský čas.</p></div>
-    <iframe class="cal-frame" id="calFrame" src="kalendar.html?embed=1&amp;v=6" title="Kalendář Malenoru"></iframe>`;
+    <iframe class="cal-frame" id="calFrame" src="kalendar.html?embed=1&amp;v=7" title="Kalendář Malenoru"></iframe>`;
   const f = $("#calFrame");
   const fit = () => { try { const d = f.contentDocument; if (d && d.documentElement) f.style.height = d.documentElement.scrollHeight + "px"; } catch (e) {} };
   f.addEventListener("load", () => {
