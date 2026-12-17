@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zvukový pult</title>
+<meta name="theme-color" content="#121418">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#121418;--panel:#1b1f26;--line:#2e343e;--ink:#ece8e1;--mut:#9aa1ab;--acc:#58c7b0;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:#07201b;border-color:var(--acc);font-weight:600}
+.danger{color:#ff8a8a;border-color:#5a2a2a}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0 auto 0 0}
+#board{max-width:48vw}
+#wake[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+</style>
+<header>
+  <h1>Zvukový pult</h1>
+  <select id="board" aria-label="Sada dlaždic"></select>
+  <button id="edit">Upravit</button>
+  <button id="wake" aria-pressed="false" title="Obrazovka nezhasne, dokud je pult otevřený">Nezhasínat</button>
+  <button id="cfg" aria-label="Nastavení">⚙</button>
+</header>
+
+<style>
+#now{padding:12px 14px;display:grid;gap:10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#np{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+#npl{font-size:13px;color:var(--mut)}
+#npn{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .5s linear}
+#npt{font-size:13px;color:var(--mut);min-height:1.2em}
+#npstop{grid-row:1/5;grid-column:2}
+#fxl{display:flex;flex-wrap:wrap;gap:6px}
+#fxl:empty{display:none}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;font-size:14px;background:#2a2433;border-color:#463b55}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+#ytbox{display:flex;gap:8px;flex-wrap:wrap}
+.yt{position:absolute;left:-9999px;top:0;width:356px;height:200px}
+.yt.on{position:relative;left:auto;width:min(100%,356px)}
+.yt iframe{width:100%;height:100%;border:0;border-radius:8px;display:block}
+</style>
+<section id="now" aria-live="polite">
+  <div id="np">
+    <span id="npl">Hraje</span>
+    <b id="npn">Ticho</b>
+    <div class="bar"><i id="npb"></i></div>
+    <span id="npt"></span>
+    <button id="npstop" disabled>Ztlumit</button>
+  </div>
+  <div id="fxl"></div>
+  <div id="ytbox"></div>
+  <div class="tools">
+    <button id="hush">Ztišit vše</button>
+    <button id="reset">Vynulovat přehrané</button>
+  </div>
+</section>
+
+<style>
+main{padding:14px;max-width:1240px;margin:0 auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{position:relative;min-height:104px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;padding:12px;text-align:left;border:0;border-radius:14px;background:var(--c,#5d646e);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25)}
+.tile.fx{border-radius:14px 14px 40px 14px}
+.tile .k{font-size:12px;opacity:.85}
+.tile .n{font-size:17px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
+.tile .s{font-size:12px;opacity:.8}
+.tile.on{outline:3px solid #fff;outline-offset:2px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:inset 0 -4px 0 rgba(0,0,0,.25),0 0 0 7px rgba(255,255,255,.2)}}
+.tile.done:not(.on){filter:saturate(.35) brightness(.7)}
+.tile.add{background:transparent;border:2px dashed var(--line);color:var(--mut);align-items:center;justify-content:center;box-shadow:none}
+body.editing .tile:not(.add)::after{content:"upravit";position:absolute;top:8px;right:10px;font-size:11px;background:rgba(0,0,0,.35);padding:2px 7px;border-radius:8px}
+#empty{color:var(--mut);text-align:center;padding:40px 10px}
+</style>
+<main>
+  <div id="grid"></div>
+  <p id="empty" hidden>Zatím žádné dlaždice. Klepni na „Upravit“ a přidej první.</p>
+</main>
+
+<style>
+dialog{width:min(560px,94vw);max-height:92vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 6px;font-size:20px}
+form>label,form div>label{display:grid;gap:4px;margin:10px 0}
+input[type=text],input[type=number],input[type=url],input[type=file]{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;width:100%}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:6px 10px 10px;display:flex;flex-wrap:wrap;gap:4px 18px}
+fieldset label{display:flex;align-items:center;gap:8px;min-height:40px}
+input[type=radio]{width:20px;height:20px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+#sw{display:flex;flex-wrap:wrap;gap:10px}
+#sw label{position:relative;min-height:0}
+#sw input{position:absolute;opacity:0;width:1px;height:1px}
+#sw span{display:block;width:42px;height:42px;border-radius:10px;background:var(--c)}
+#sw input:checked+span{outline:3px solid #fff;outline-offset:2px}
+#sw input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.end{justify-content:flex-end}
+.hint{color:var(--mut);font-size:14px;margin:4px 0}
+.err{color:#ff8a8a;margin:8px 0 0;min-height:1.2em}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:92vw;background:#2b303a;border:1px solid var(--line);padding:10px 14px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#toast.show{opacity:1}
+</style>
+
+<dialog id="ed">
+  <form id="edf">
+    <h2 id="edh">Nová dlaždice</h2>
+    <label>Název<input type="text" id="f-name" maxlength="40" autocomplete="off"></label>
+    <fieldset><legend>Druh</legend>
+      <label><input type="radio" name="kind" value="track" checked> Skladba</label>
+      <label><input type="radio" name="kind" value="fx"> Efekt</label>
+    </fieldset>
+    <p class="hint" id="kindhint"></p>
+    <fieldset><legend>Zdroj</legend>
+      <label><input type="radio" name="src" value="file" checked> Soubor z telefonu</label>
+      <label><input type="radio" name="src" value="yt"> YouTube</label>
+    </fieldset>
+    <div id="srcfile">
+      <label>Zvukový soubor<input type="file" id="f-file" accept="audio/*"></label>
+      <p class="hint" id="curfile"></p>
+    </div>
+    <div id="srcyt" hidden>
+      <label>Odkaz na video<input type="url" id="f-yt" placeholder="https://youtu.be/…" autocomplete="off"></label>
+    </div>
+    <label>Začít od (sekundy)<input type="number" id="f-start" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+    <label>Hlasitost: <output id="volo">100</output> %<input type="range" id="f-vol" min="10" max="100" step="5" value="100"></label>
+    <fieldset><legend>Barva</legend><div id="sw"></div></fieldset>
+    <p class="err" id="ederr"></p>
+    <div class="row" id="edmove">
+      <button type="button" id="mvl">← Dřív</button>
+      <button type="button" id="mvr">Později →</button>
+      <button type="button" id="del" class="danger">Smazat</button>
+    </div>
+    <div class="row end">
+      <button type="button" id="cancel">Zrušit</button>
+      <button type="submit" id="ok" class="pri">Uložit</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="set">
+  <form id="setf">
+    <h2>Nastavení</h2>
+    <label>Prolnutí skladeb: <output id="fadeo">3</output> s<input type="range" id="s-fade" min="0" max="10" step="0.5"></label>
+    <label>Název sady<input type="text" id="s-name" maxlength="40" autocomplete="off"></label>
+    <div class="row">
+      <button type="button" id="s-new">Nová sada</button>
+      <button type="button" id="s-dup">Duplikovat sadu</button>
+      <button type="button" id="s-del" class="danger">Smazat sadu</button>
+    </div>
+    <p class="hint" id="s-store"></p>
+    <div class="row end"><button type="button" id="s-close" class="pri">Zavřít</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const COLORS = [['krev','#b8323c'],['les','#2f7d4f'],['moře','#2a6f9e'],['noc','#4b3f8f'],['zlato','#a87d22'],['kámen','#5d646e'],['jed','#6e8c22'],['růže','#a8467a']];
+
+/* ---------- úložiště (IndexedDB) ---------- */
+const DB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('zvukovy-pult', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('files'); d.createObjectStore('kv'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = async (store, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode);
+      const r = fn(t.objectStore(store));
+      t.oncomplete = () => res(r && r.result);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('Zápis přerušen (plné úložiště?)'));
+    });
+  };
+  return {
+    get: (s, k) => tx(s, 'readonly', o => o.get(k)),
+    put: (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)),
+    del: (s, k) => tx(s, 'readwrite', o => o.delete(k))
+  };
+})();
+
+let S = null;
+const board = () => S.boards.find(b => b.id === S.cur) || S.boards[0];
+
+async function load() {
+  let s = null;
+  try { s = await DB.get('kv', 'state'); } catch {}
+  if (!s) { try { s = JSON.parse(localStorage.getItem('zp-state')); } catch {} }
+  if (!s || !s.boards || !s.boards.length) {
+    const b = { id: uid(), name: 'Sezení 1', tiles: [] };
+    s = { boards: [b], cur: b.id, fade: 3 };
+  }
+  if (typeof s.fade !== 'number') s.fade = 3;
+  S = s;
+}
+async function save() {
+  try { await DB.put('kv', 'state', S); }
+  catch { try { localStorage.setItem('zp-state', JSON.stringify(S)); } catch { toast('Nastavení se nepodařilo uložit.'); } }
+}
+let persistAsked = false;
+function askPersist() {
+  if (persistAsked) return; persistAsked = true;
+  try { navigator.storage?.persist?.(); } catch {}
+}
+const urls = new Map();
+async function fileUrl(id) {
+  if (urls.has(id)) return urls.get(id);
+  const b = await DB.get('files', id);
+  if (!b) throw new Error('Soubor se v úložišti nenašel – nahraj ho do dlaždice znovu.');
+  const u = URL.createObjectURL(b);
+  urls.set(id, u);
+  return u;
+}
+function dropFile(id) {
+  if (!id) return;
+  const used = S.boards.some(b => b.tiles.some(t => t.fileId === id));
+  if (used) return;
+  DB.del('files', id).catch(() => {});
+  if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
+}
+
+/* ---------- zvukový engine ---------- */
+let ctx = null;
+function ac() {
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+  } catch {}
+  return ctx;
+}
+function stepper(get, set, to, secs, done) {
+  const from = get(), t0 = performance.now(), ms = Math.max(secs * 1000, 20);
+  const id = setInterval(() => {
+    const k = Math.min((performance.now() - t0) / ms, 1);
+    set(from + (to - from) * k);
+    if (k >= 1) { clearInterval(id); done && done(); }
+  }, 50);
+  return id;
+}
+
+let curTrack = null;
+const fx = new Set();
+const played = new Set();
+
+function forget(d) { fx.delete(d); if (curTrack === d) curTrack = null; }
+function deckEnded(d) { if (d.dead) return; d.stop(); forget(d); render(); }
+
+function fileDeck(t, url) {
+  const c = ac();
+  const a = new Audio();
+  a.preload = 'auto';
+  a.src = url;
+  let g = null;
+  if (c) {
+    try {
+      const src = c.createMediaElementSource(a);
+      g = c.createGain(); g.gain.value = 0;
+      src.connect(g); g.connect(c.destination);
+    } catch { g = null; }
+  }
+  if (!g) a.volume = 0;
+  const target = (t.vol ?? 100) / 100;
+  let iv = null;
+  const ramp = (to, secs, done) => {
+    clearInterval(iv);
+    if (g) {
+      const n = c.currentTime, len = Math.max(secs, 0.02);
+      g.gain.cancelScheduledValues(n);
+      g.gain.setValueAtTime(g.gain.value, n);
+      g.gain.linearRampToValueAtTime(to, n + len);
+      if (done) iv = setTimeout(done, len * 1000 + 60);
+    } else {
+      let v = a.volume;
+      iv = stepper(() => v, x => { v = x; a.volume = Math.max(0, Math.min(1, x)); }, to, secs, done);
+    }
+  };
+  const d = {
+    tile: t, dead: false,
+    fadeIn(secs) {
+      if (t.start) a.addEventListener('loadedmetadata', () => { try { a.currentTime = t.start; } catch {} }, { once: true });
+      a.play().catch(e => { toast('Přehrání selhalo: ' + e.message); deckEnded(d); });
+      ramp(target, secs);
+    },
+    fadeOut(secs) { ramp(0, secs, () => d.stop()); },
+    stop() { clearInterval(iv); d.dead = true; try { a.pause(); a.removeAttribute('src'); a.load(); } catch {} },
+    pos() { return [a.currentTime || 0, isFinite(a.duration) ? a.duration : 0]; }
+  };
+  a.addEventListener('ended', () => deckEnded(d));
+  return d;
+}
+
+/* YouTube: 2 přehrávače pro skladby (kvůli prolnutí) + 1 pro efekty */
+const ytPlayers = [];
+function loadYT() {
+  if (window.YT && window.YT.Player) { onYT(); return; }
+  window.onYouTubeIframeAPIReady = onYT;
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(s);
+}
+function onYT() {
+  ['track', 'track', 'fx'].forEach((role, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'yt';
+    const inner = document.createElement('div');
+    inner.id = 'ytp' + i;
+    wrap.appendChild(inner);
+    $('#ytbox').appendChild(wrap);
+    const slot = { role, wrap, deck: null, ready: false };
+    slot.p = new YT.Player(inner.id, {
+      width: 356, height: 200,
+      playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, fs: 0, iv_load_policy: 3 },
+      events: {
+        onReady: () => { slot.ready = true; },
+        onStateChange: e => {
+          if (!slot.deck) return;
+          if (e.data === 1 && slot.deck.onPlaying) slot.deck.onPlaying();
+          if (e.data === 0) deckEnded(slot.deck);
+        },
+        onError: e => {
+          if (!slot.deck) return;
+          const why = (e.data === 101 || e.data === 150) ? 'autor nepovolil přehrávání mimo YouTube' : 'video nejde načíst';
+          toast('YouTube: ' + why + ' (kód ' + e.data + ').');
+          deckEnded(slot.deck);
+        }
+      }
+    });
+    ytPlayers.push(slot);
+  });
+}
+function pickSlot(kind) {
+  const ok = ytPlayers.filter(s => s.ready && s.role === (kind === 'fx' ? 'fx' : 'track'));
+  if (kind === 'fx') return ok[0] || null;
+  return ok.find(s => !s.deck) || ok.find(s => s.deck !== curTrack) || null;
+}
+function ytDeck(t, slot) {
+  const prev = slot.deck;
+  if (prev && !prev.dead) { prev.stop(); forget(prev); }
+  const p = slot.p, target = t.vol ?? 100;
+  let v = 0, iv = null, pend = null;
+  const setV = x => { v = x; try { p.setVolume(Math.round(x)); } catch {} };
+  const d = {
+    tile: t, dead: false,
+    fadeIn(secs) {
+      pend = secs;
+      setV(0);
+      try { p.unMute(); p.loadVideoById({ videoId: t.yt, startSeconds: t.start || 0 }); }
+      catch { toast('YouTube přehrávač nereaguje.'); deckEnded(d); return; }
+      slot.wrap.classList.add('on');
+    },
+    onPlaying() {
+      if (pend == null) return;
+      const s = pend; pend = null;
+      clearInterval(iv);
+      iv = stepper(() => v, setV, target, s);
+    },
+    fadeOut(secs) { pend = null; clearInterval(iv); iv = stepper(() => v, setV, 0, secs, () => d.stop()); },
+    stop() {
+      clearInterval(iv); d.dead = true;
+      if (slot.deck === d) { slot.deck = null; try { p.stopVideo(); } catch {} slot.wrap.classList.remove('on'); }
+    },
+    pos() { try { return [p.getCurrentTime() || 0, p.getDuration() || 0]; } catch { return [0, 0]; } }
+  };
+  slot.deck = d;
+  return d;
+}
+
+async function makeDeck(t) {
+  if (t.src === 'yt') {
+    if (!t.yt) throw new Error('Dlaždice nemá odkaz na YouTube.');
+    const slot = pickSlot(t.kind);
+    if (!slot) throw new Error('YouTube přehrávač není připravený. Jsi online?');
+    return ytDeck(t, slot);
+  }
+  if (!t.fileId) throw new Error('Dlaždice nemá přiřazený soubor.');
+  return fileDeck(t, await fileUrl(t.fileId));
+}
+
+async function playTile(t) {
+  ac();
+  if (t.kind === 'fx') {
+    const same = [...fx].find(d => d.tile.id === t.id);
+    if (same) { same.fadeOut(0.3); fx.delete(same); render(); return; }
+    let d;
+    try { d = await makeDeck(t); } catch (e) { toast(e.message); return; }
+    fx.add(d);
+    d.fadeIn(0.05);
+  } else {
+    if (curTrack && curTrack.tile.id === t.id) { curTrack.fadeOut(S.fade); curTrack = null; render(); return; }
+    let d;
+    try { d = await makeDeck(t); } catch (e) { toast(e.message); return; }
+    const old = curTrack;
+    curTrack = d;
+    if (old) old.fadeOut(S.fade);
+    d.fadeIn(S.fade);
+  }
+  played.add(t.id);
+  render();
+}
+
+/* ---------- vykreslení ---------- */
+let editMode = false;
+function render() {
+  const b = board();
+  $('#board').innerHTML = S.boards.map(x => `<option value="${esc(x.id)}"${x.id === b.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const on = new Set([curTrack && curTrack.tile.id, ...[...fx].map(d => d.tile.id)].filter(Boolean));
+  $('#grid').innerHTML = b.tiles.map(t => `
+    <button class="tile ${t.kind}${on.has(t.id) ? ' on' : ''}${played.has(t.id) ? ' done' : ''}" data-id="${esc(t.id)}" style="--c:${esc(t.color)}">
+      <span class="k">${t.kind === 'track' ? 'Skladba' : 'Efekt'}</span>
+      <span class="n">${esc(t.name || 'Bez názvu')}</span>
+      <span class="s">${t.src === 'yt' ? 'YouTube' : 'Soubor'}${played.has(t.id) ? ' · přehráno' : ''}</span>
+    </button>`).join('') + (editMode ? '<button class="tile add" id="add">+ Přidat dlaždici</button>' : '');
+  document.body.classList.toggle('editing', editMode);
+  $('#edit').textContent = editMode ? 'Hotovo' : 'Upravit';
+  $('#empty').hidden = b.tiles.length > 0 || editMode;
+  $('#npn').textContent = curTrack ? curTrack.tile.name : 'Ticho';
+  $('#npstop').disabled = !curTrack;
+  $('#fxl').innerHTML = [...fx].map(d => `<button class="chip" data-id="${esc(d.tile.id)}">✕ ${esc(d.tile.name)}</button>`).join('');
+}
+setInterval(() => {
+  const d = curTrack;
+  if (!d) { $('#npb').style.width = '0'; $('#npt').textContent = ''; return; }
+  const [c, dur] = d.pos();
+  $('#npb').style.width = (dur ? Math.min(100, c / dur * 100) : 0) + '%';
+  $('#npt').textContent = fmt(c) + (dur ? ' / ' + fmt(dur) : '');
+}, 500);
+
+let tt;
+function toast(m) {
+  const el = $('#toast');
+  el.textContent = m;
+  el.classList.add('show');
+  clearTimeout(tt);
+  tt = setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+/* ---------- ovládání ---------- */
+$('#grid').addEventListener('click', e => {
+  const el = e.target.closest('.tile');
+  if (!el) return;
+  if (el.id === 'add') { openEditor(null); return; }
+  const t = board().tiles.find(x => x.id === el.dataset.id);
+  if (!t) return;
+  if (editMode) openEditor(t); else playTile(t);
+});
+$('#fxl').addEventListener('click', e => {
+  const el = e.target.closest('.chip');
+  if (!el) return;
+  const d = [...fx].find(x => x.tile.id === el.dataset.id);
+  if (d) { d.fadeOut(0.3); fx.delete(d); render(); }
+});
+$('#npstop').addEventListener('click', () => { if (curTrack) { curTrack.fadeOut(S.fade); curTrack = null; render(); } });
+$('#hush').addEventListener('click', () => {
+  if (curTrack) curTrack.fadeOut(S.fade);
+  curTrack = null;
+  fx.forEach(d => d.fadeOut(0.5));
+  fx.clear();
+  render();
+});
+$('#reset').addEventListener('click', () => { played.clear(); render(); });
+$('#edit').addEventListener('click', () => { editMode = !editMode; render(); });
+$('#board').addEventListener('change', e => { S.cur = e.target.value; save(); render(); });
+
+/* nezhasínat obrazovku */
+let wl = null, wantWake = false;
+const wakeUi = () => $('#wake').setAttribute('aria-pressed', String(!!wl));
+async function wake(onOff) {
+  wantWake = onOff;
+  try {
+    if (onOff) {
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; wakeUi(); });
+    } else if (wl) { await wl.release(); wl = null; }
+  } catch { wantWake = false; wl = null; toast('Tenhle prohlížeč neumí držet obrazovku rozsvícenou.'); }
+  wakeUi();
+}
+$('#wake').addEventListener('click', () => wake(!wl));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wantWake && !wl) wake(true);
+});
+
+/* ---------- editor dlaždice ---------- */
+$('#sw').innerHTML = COLORS.map(([n, c]) => `<label title="${n}"><input type="radio" name="color" value="${c}" aria-label="${n}"><span style="--c:${c}"></span></label>`).join('');
+const edf = $('#edf');
+let edT = null;
+
+function ytParse(s) {
+  s = (s || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return { id: s, start: 0 };
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  const h = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (h === 'youtu.be') id = u.pathname.slice(1, 12);
+  else if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+    id = u.searchParams.get('v');
+    if (!id) { const m = u.pathname.match(/\/(?:shorts|embed|live|v)\/([\w-]{11})/); if (m) id = m[1]; }
+  }
+  if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  let start = 0;
+  const t = u.searchParams.get('t') || u.searchParams.get('start');
+  if (t) {
+    const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+    if (m) start = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+  }
+  return { id, start };
+}
+function edSync() {
+  const src = edf.src.value;
+  $('#srcfile').hidden = src !== 'file';
+  $('#srcyt').hidden = src !== 'yt';
+  $('#kindhint').textContent = edf.kind.value === 'track'
+    ? 'Skladba plynule ztlumí právě hrající skladbu a sama se zesílí.'
+    : 'Efekt hraje přes hudbu a nic nevypíná. Druhé klepnutí ho zastaví.';
+}
+edf.addEventListener('change', e => {
+  if (e.target.name === 'src' || e.target.name === 'kind') edSync();
+  if (e.target.id === 'f-file' && !$('#f-name').value.trim() && e.target.files[0]) {
+    $('#f-name').value = e.target.files[0].name.replace(/\.[^.]+$/, '').slice(0, 40);
+  }
+});
+$('#f-vol').addEventListener('input', e => { $('#volo').textContent = e.target.value; });
+
+function openEditor(t) {
+  edT = t;
+  edf.reset();
+  $('#ederr').textContent = '';
+  $('#edh').textContent = t ? 'Upravit dlaždici' : 'Nová dlaždice';
+  $('#f-name').value = t ? t.name : '';
+  edf.kind.value = t ? t.kind : 'track';
+  edf.src.value = t ? t.src : 'file';
+  $('#f-yt').value = t && t.yt ? 'https://youtu.be/' + t.yt : '';
+  $('#f-start').value = t && t.start ? t.start : '';
+  $('#f-vol').value = t ? (t.vol ?? 100) : 100;
+  $('#volo').textContent = $('#f-vol').value;
+  $('#curfile').textContent = t && t.fileName ? 'Uložený soubor: ' + t.fileName + '. Nový vyber, jen pokud ho chceš nahradit.' : '';
+  edf.color.value = t ? t.color : COLORS[board().tiles.length % COLORS.length][1];
+  $('#edmove').hidden = !t;
+  edSync();
+  $('#ed').showModal();
+}
+$('#cancel').addEventListener('click', () => $('#ed').close());
+
+edf.addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = m => { $('#ederr').textContent = m; };
+  const src = edf.src.value, kind = edf.kind.value;
+  const file = $('#f-file').files[0];
+  if (src === 'file' && !file && !(edT && edT.fileId)) return err('Vyber zvukový soubor.');
+  let yt = null;
+  if (src === 'yt') { yt = ytParse($('#f-yt').value); if (!yt) return err('Tohle nevypadá jako odkaz na YouTube video.'); }
+  let name = $('#f-name').value.trim();
+  if (!name && file) name = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
+  if (!name) return err('Doplň název.');
+  $('#ok').disabled = true;
+  try {
+    const t = edT ? { ...edT } : { id: uid() };
+    const oldFile = edT && edT.fileId;
+    if (src === 'file' && file) {
+      const id = uid();
+      await DB.put('files', id, file);
+      t.fileId = id; t.fileName = file.name;
+      askPersist();
+    }
+    if (src === 'yt') { t.yt = yt.id; delete t.fileId; delete t.fileName; }
+    else delete t.yt;
+    t.name = name; t.kind = kind; t.src = src;
+    t.start = Math.max(0, Math.floor(+$('#f-start').value || (yt ? yt.start : 0) || 0));
+    t.vol = +$('#f-vol').value;
+    t.color = edf.color.value || COLORS[0][1];
+    const b = board();
+    const i = b.tiles.findIndex(x => x.id === t.id);
+    if (i < 0) b.tiles.push(t); else b.tiles[i] = t;
+    if (oldFile && oldFile !== t.fileId) dropFile(oldFile);
+    await save();
+    $('#ed').close();
+    render();
+  } catch (ex) {
+    err('Uložení selhalo: ' + ex.message);
+  } finally {
+    $('#ok').disabled = false;
+  }
+});
+
+function moveTile(dir) {
+  const b = board();
+  const i = b.tiles.findIndex(x => x.id === edT.id), j = i + dir;
+  if (i < 0 || j < 0 || j >= b.tiles.length) return;
+  [b.tiles[i], b.tiles[j]] = [b.tiles[j], b.tiles[i]];
+  save(); render();
+}
+$('#mvl').addEventListener('click', () => moveTile(-1));
+$('#mvr').addEventListener('click', () => moveTile(1));
+$('#del').addEventListener('click', () => {
+  if (!edT || !confirm('Smazat dlaždici „' + edT.name + '“?')) return;
+  const b = board();
+  b.tiles = b.tiles.filter(x => x.id !== edT.id);
+  dropFile(edT.fileId);
+  save();
+  $('#ed').close();
+  render();
+});
+
+/* ---------- nastavení a sady ---------- */
+$('#cfg').addEventListener('click', async () => {
+  $('#s-fade').value = S.fade;
+  $('#fadeo').textContent = S.fade;
+  $('#s-name').value = board().name;
+  $('#s-store').textContent = '';
+  $('#set').showModal();
+  try {
+    const est = await navigator.storage.estimate();
+    const pers = await navigator.storage.persisted();
+    $('#s-store').textContent = 'Zabráno ' + (est.usage / 1048576).toFixed(1) + ' MB. ' +
+      (pers ? 'Úložiště je trvalé, prohlížeč ho sám nesmaže.' : 'Úložiště zatím není trvalé – nainstaluj pult na plochu, pak je to bezpečnější.');
+  } catch {}
+});
+$('#s-close').addEventListener('click', () => $('#set').close());
+$('#setf').addEventListener('submit', e => { e.preventDefault(); $('#s-name').dispatchEvent(new Event('change')); });
+$('#s-fade').addEventListener('input', e => { S.fade = +e.target.value; $('#fadeo').textContent = S.fade; save(); });
+$('#s-name').addEventListener('change', e => { const v = e.target.value.trim(); if (v) { board().name = v; save(); render(); } });
+$('#s-new').addEventListener('click', () => {
+  const b = { id: uid(), name: 'Sezení ' + (S.boards.length + 1), tiles: [] };
+  S.boards.push(b); S.cur = b.id; save(); render();
+  $('#s-name').value = b.name;
+});
+$('#s-dup').addEventListener('click', () => {
+  const o = board();
+  const b = { id: uid(), name: (o.name + ' (kopie)').slice(0, 40), tiles: o.tiles.map(t => ({ ...t, id: uid() })) };
+  S.boards.push(b); S.cur = b.id; save(); render();
+  $('#s-name').value = b.name;
+});
+$('#s-del').addEventListener('click', () => {
+  if (S.boards.length < 2) { toast('Poslední sadu smazat nejde.'); return; }
+  const o = board();
+  if (!confirm('Smazat sadu „' + o.name + '“ i se všemi dlaždicemi?')) return;
+  S.boards = S.boards.filter(b => b.id !== o.id);
+  o.tiles.forEach(t => dropFile(t.fileId));
+  S.cur = S.boards[0].id;
+  save(); render();
+  $('#s-name').value = board().name;
+});
+
+/* ---------- start ---------- */
+(async () => {
+  await load();
+  render();
+  loadYT();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+}
+</script>
+</body>
+</html>
