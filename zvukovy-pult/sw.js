@@ -1,5 +1,5 @@
 // Zvukový pult – offline cache aplikace (zvuky samotné jsou v IndexedDB)
-const C = 'zvukovy-pult-v1';
+const C = 'zvukovy-pult-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

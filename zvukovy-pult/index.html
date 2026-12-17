@@ -25,50 +25,46 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 
 <style>
 header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
-h1{font-size:20px;margin:0 auto 0 0}
-#board{max-width:48vw}
-#wake[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+h1{font-size:18px;margin:0 auto 0 0;white-space:nowrap}
+#board{flex:1 1 auto;max-width:60vw}
+@media (max-width:480px){h1{display:none}}
 </style>
 <header>
   <h1>Zvukový pult</h1>
   <select id="board" aria-label="Sada dlaždic"></select>
   <button id="edit">Upravit</button>
-  <button id="wake" aria-pressed="false" title="Obrazovka nezhasne, dokud je pult otevřený">Nezhasínat</button>
   <button id="cfg" aria-label="Nastavení">⚙</button>
 </header>
 
 <style>
-#now{padding:12px 14px;display:grid;gap:10px;background:var(--panel);border-bottom:1px solid var(--line)}
-#np{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
-#npl{font-size:13px;color:var(--mut)}
-#npn{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#now{padding:10px 14px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border-bottom:1px solid var(--line);position:relative}
+#np{flex:1 1 auto;display:grid;gap:6px}
+.nprow{display:flex;gap:8px;align-items:baseline}
+#npn{flex:1 1 auto;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#npt{flex:none;font-size:13px;color:var(--mut)}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .5s linear}
-#npt{font-size:13px;color:var(--mut);min-height:1.2em}
-#npstop{grid-row:1/5;grid-column:2}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tools button{min-height:40px;padding:0 12px;font-size:15px}
 #fxl{display:flex;flex-wrap:wrap;gap:6px}
 #fxl:empty{display:none}
 .chip{min-height:36px;padding:0 12px;border-radius:18px;font-size:14px;background:#2a2433;border-color:#463b55}
-.tools{display:flex;gap:8px;flex-wrap:wrap}
-#ytbox{display:flex;gap:8px;flex-wrap:wrap}
-.yt{position:absolute;left:-9999px;top:0;width:356px;height:200px}
-.yt.on{position:relative;left:auto;width:min(100%,356px)}
-.yt iframe{width:100%;height:100%;border:0;border-radius:8px;display:block}
+#ytbox{flex:none;display:flex;flex-direction:column;gap:6px}
+.yt{position:absolute;left:-9999px;top:0;width:200px;height:200px}
+.yt.on{position:relative;left:auto}
+.yt iframe{width:100%;height:100%;border:0;border-radius:8px;display:block;background:#000}
 </style>
 <section id="now" aria-live="polite">
   <div id="np">
-    <span id="npl">Hraje</span>
-    <b id="npn">Ticho</b>
+    <div class="nprow"><b id="npn">Ticho</b><span id="npt"></span></div>
     <div class="bar"><i id="npb"></i></div>
-    <span id="npt"></span>
-    <button id="npstop" disabled>Ztlumit</button>
+    <div class="tools">
+      <button id="npstop" disabled>Ztlumit</button>
+      <button id="hush">Ztišit vše</button>
+    </div>
+    <div id="fxl"></div>
   </div>
-  <div id="fxl"></div>
   <div id="ytbox"></div>
-  <div class="tools">
-    <button id="hush">Ztišit vše</button>
-    <button id="reset">Vynulovat přehrané</button>
-  </div>
 </section>
 
 <style>
@@ -136,7 +132,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
       <label>Odkaz na video<input type="url" id="f-yt" placeholder="https://youtu.be/…" autocomplete="off"></label>
     </div>
     <label>Začít od (sekundy)<input type="number" id="f-start" min="0" step="1" inputmode="numeric" placeholder="0"></label>
-    <label>Hlasitost: <output id="volo">100</output> %<input type="range" id="f-vol" min="10" max="100" step="5" value="100"></label>
+    <label><span>Hlasitost: <output id="volo">100</output> %</span><input type="range" id="f-vol" min="10" max="100" step="5" value="100"></label>
     <fieldset><legend>Barva</legend><div id="sw"></div></fieldset>
     <p class="err" id="ederr"></p>
     <div class="row" id="edmove">
@@ -154,7 +150,11 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <dialog id="set">
   <form id="setf">
     <h2>Nastavení</h2>
-    <label>Prolnutí skladeb: <output id="fadeo">3</output> s<input type="range" id="s-fade" min="0" max="10" step="0.5"></label>
+    <label><span>Prolnutí skladeb: <output id="fadeo">3</output> s</span><input type="range" id="s-fade" min="0" max="10" step="0.5"></label>
+    <fieldset><legend>Během hraní</legend>
+      <label><input type="checkbox" id="s-wake" style="width:20px;height:20px;accent-color:var(--acc)"> Nezhasínat obrazovku</label>
+      <button type="button" id="s-reset">Vynulovat přehrané</button>
+    </fieldset>
     <label>Název sady<input type="text" id="s-name" maxlength="40" autocomplete="off"></label>
     <div class="row">
       <button type="button" id="s-new">Nová sada</button>
@@ -331,7 +331,7 @@ function onYT() {
     $('#ytbox').appendChild(wrap);
     const slot = { role, wrap, deck: null, ready: false };
     slot.p = new YT.Player(inner.id, {
-      width: 356, height: 200,
+      width: 200, height: 200,
       playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, fs: 0, iv_load_policy: 3 },
       events: {
         onReady: () => { slot.ready = true; },
@@ -377,7 +377,11 @@ function ytDeck(t, slot) {
       clearInterval(iv);
       iv = stepper(() => v, setV, target, s);
     },
-    fadeOut(secs) { pend = null; clearInterval(iv); iv = stepper(() => v, setV, 0, secs, () => d.stop()); },
+    fadeOut(secs) {
+      pend = null; clearInterval(iv);
+      if (slot.role === 'track') slot.wrap.classList.remove('on'); // odcházející video schovat, ať nejsou vidět dvě
+      iv = stepper(() => v, setV, 0, secs, () => d.stop());
+    },
     stop() {
       clearInterval(iv); d.dead = true;
       if (slot.deck === d) { slot.deck = null; try { p.stopVideo(); } catch {} slot.wrap.classList.remove('on'); }
@@ -480,27 +484,34 @@ $('#hush').addEventListener('click', () => {
   fx.clear();
   render();
 });
-$('#reset').addEventListener('click', () => { played.clear(); render(); });
+$('#s-reset').addEventListener('click', () => { played.clear(); render(); toast('Všechny dlaždice jsou zase nepřehrané.'); });
 $('#edit').addEventListener('click', () => { editMode = !editMode; render(); });
 $('#board').addEventListener('change', e => { S.cur = e.target.value; save(); render(); });
 
 /* nezhasínat obrazovku */
 let wl = null, wantWake = false;
-const wakeUi = () => $('#wake').setAttribute('aria-pressed', String(!!wl));
-async function wake(onOff) {
+const wakeUi = () => { $('#s-wake').checked = wantWake; };
+async function wake(onOff, quiet) {
   wantWake = onOff;
   try {
     if (onOff) {
-      wl = await navigator.wakeLock.request('screen');
-      wl.addEventListener('release', () => { wl = null; wakeUi(); });
+      if (!wl) {
+        wl = await navigator.wakeLock.request('screen');
+        wl.addEventListener('release', () => { wl = null; });
+      }
     } else if (wl) { await wl.release(); wl = null; }
-  } catch { wantWake = false; wl = null; toast('Tenhle prohlížeč neumí držet obrazovku rozsvícenou.'); }
+  } catch {
+    wl = null;
+    if (!quiet) { wantWake = false; toast('Tenhle prohlížeč neumí držet obrazovku rozsvícenou.'); }
+  }
   wakeUi();
 }
-$('#wake').addEventListener('click', () => wake(!wl));
+$('#s-wake').addEventListener('change', e => { S.wake = e.target.checked; save(); wake(S.wake); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && wantWake && !wl) wake(true);
+  if (document.visibilityState === 'visible' && wantWake && !wl) wake(true, true);
 });
+// pojistka: když se zámek obrazovky při startu nepodařil, zkusit znovu při prvním klepnutí
+addEventListener('pointerdown', () => { if (wantWake && !wl) wake(true, true); }, true);
 
 /* ---------- editor dlaždice ---------- */
 $('#sw').innerHTML = COLORS.map(([n, c]) => `<label title="${n}"><input type="radio" name="color" value="${c}" aria-label="${n}"><span style="--c:${c}"></span></label>`).join('');
@@ -668,6 +679,7 @@ $('#s-del').addEventListener('click', () => {
 (async () => {
   await load();
   render();
+  if (S.wake) wake(true, true);
   loadYT();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
